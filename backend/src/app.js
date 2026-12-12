@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config } from './config/index.js';
@@ -32,6 +33,16 @@ export function createApp({ rateLimit = true } = {}) {
   app.use(evalPass());
   app.use(helmet());
   app.use(cors({ origin: config.corsOrigin }));
+
+  // Render's free plan shares 5 GB of outbound traffic a month across the workspace, and almost
+  // everything this API sends is JSON, which shrinks about 5–8× compressed. `compression`
+  // negotiates brotli first and falls back to gzip (both ship with Node), skips anything under
+  // 1 KB (the header would cost more than the saving) and skips responses that cannot be
+  // compressed. It also leaves `Cache-Control: no-transform` alone, which is what keeps the
+  // chat stream (text/event-stream) unbuffered, so replies still arrive word by word.
+  // Registered after the LLM admin door so that proxy keeps passing bytes through untouched.
+  app.use(compression({ threshold: 1024 }));
+
   app.use(express.json({ limit: '100kb' }));
 
   // Health check (also used by the keep-warm cron to avoid free-tier cold starts)
