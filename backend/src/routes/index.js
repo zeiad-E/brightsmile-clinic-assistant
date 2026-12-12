@@ -22,6 +22,17 @@ export function createApiRouter({ rateLimit = true } = {}) {
   router.use(limits.api);
   router.use(authenticate());
 
+  // Dashboards re-read the same lists and transcripts every few seconds. `no-cache` lets the
+  // browser keep the last copy but makes it ask before reusing it; Express then answers a poll
+  // that found nothing new with a bare 304 instead of the whole body again, which is where most
+  // of the outbound traffic was going. Still `private`: no shared cache may hold any of it, and
+  // the routes that must not be stored at all (the chat, sign-in) set `no-store` themselves
+  // further down and override this.
+  router.use((req, res, next) => {
+    if (req.method === 'GET') res.set('Cache-Control', 'private, no-cache');
+    next();
+  });
+
   router.use('/auth', authRouter(limits));
   router.use('/appointments', appointmentsRouter(limits));
   router.use('/me', meRouter(limits));
